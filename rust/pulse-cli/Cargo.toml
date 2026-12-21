@@ -1,0 +1,16 @@
+[package]
+name = "pulse-cli"
+version.workspace = true
+edition.workspace = true
+description = "Terminal client for the Python hub: live view, alerts and voice/text commands."
+
+[[bin]]
+name = "pulse-cli"
+path = "src/main.rs"
+
+[dependencies]
+pulse-core = { path = "../pulse-core" }
+serde_json = "1"
+futures-util = "0.3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+tokio-tungstenite = "0.24"
