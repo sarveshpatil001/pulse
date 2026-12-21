@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pulse · XAUUSD &amp; BTCUSD market desk</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230d3b36'/%3E%3Cpath d='M6 18h5l3-8 4 14 3-9h5' fill='none' stroke='%232dd4bf' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+<style>
+  :root {
+    --bg: #0a0e15; --panel: #10151f; --panel-2: #141b28; --border: #1e2839;
+    --text: #e6edf7; --muted: #8b98ad; --green: #22c55e; --red: #ef4444;
+    --teal: #2dd4bf; --blue: #38bdf8; --amber: #f59e0b; --violet: #c084fc;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .up { color: var(--green); } .down { color: var(--red); } .muted { color: var(--muted); }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  /* top bar */
+  header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 10px 16px; background: rgba(10,14,21,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; letter-spacing: -.02em; font-size: 17px; }
+  .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 12px var(--teal); }
+  .tabs { display: flex; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 3px; gap: 2px; }
+  .tab { border: 0; background: transparent; padding: 6px 12px; border-radius: 7px; font-weight: 600; color: var(--muted); }
+  .tab.active { background: var(--panel-2); color: var(--text); }
+  .quote { display: flex; align-items: baseline; gap: 8px; margin-left: 4px; }
+  .quote .price { font-size: 21px; font-weight: 700; font-family: var(--mono); }
+  .quote .chg { font-size: 12px; font-family: var(--mono); }
+  .badge { font-size: 10px; font-weight: 700; letter-spacing: .08em; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); text-transform: uppercase; }
+  .badge.demo { color: var(--amber); border-color: #4a3a14; background: #1d1709; }
+  .badge.live { color: var(--green); border-color: #174a2b; background: #0b1f12; }
+  .spacer { flex: 1; }
+  .btn { border: 1px solid var(--border); background: var(--panel); padding: 7px 12px; border-radius: 9px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+  .btn:hover { background: var(--panel-2); }
+  .btn.primary { background: #0d3b36; border-color: #14635a; color: #9cf3e8; }
+  .btn.live { background: #3b0d12; border-color: #7f1d1d; color: #fecaca; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { opacity: .65; } }
+
+  /* layout */
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 12px; padding: 12px 16px 20px; max-width: 1720px; margin: 0 auto; }
+  .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 12px; min-width: 0; }
+  .card h3 { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  .card h3 .right { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap; }
+
+  /* chart */
+  .chart-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .tf-group, .ind-group { display: flex; gap: 2px; background: var(--panel-2); padding: 2px; border-radius: 8px; border: 1px solid var(--border); }
+  .chip { border: 0; background: transparent; padding: 4px 9px; border-radius: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .chip.active { background: #223049; color: var(--text); }
+  .chip.ind.active[data-ind="ema20"] { color: var(--blue); } .chip.ind.active[data-ind="ema50"] { color: var(--amber); }
+  .chip.ind.active[data-ind="vwap"] { color: var(--violet); } .chip.ind.active[data-ind="bb"] { color: #cbd5e1; }
+  .chart-wrap { position: relative; height: 430px; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .chart-legend { position: absolute; top: 6px; left: 8px; display: flex; gap: 10px; flex-wrap: wrap; font-size: 11px; font-family: var(--mono); pointer-events: none; color: var(--muted); }
+  .chart-legend b { font-weight: 600; }
+  .stats { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+  .stats span b { color: var(--text); font-family: var(--mono); font-weight: 600; margin-left: 4px; }
+
+  /* flow + heatmap */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .flow-wrap { height: 190px; } .heat-wrap { height: 260px; }
+  .wall-list { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .pill { font-size: 11px; font-family: var(--mono); border: 1px solid var(--border); background: var(--panel-2); border-radius: 999px; padding: 2px 8px; }
+  .pill.bid { color: var(--teal); } .pill.ask { color: #fb923c; }
+
+  /* AI card */
+  .bias-row { display: flex; align-items: center; gap: 10px; }
+  .bias { font-size: 18px; font-weight: 800; letter-spacing: -.01em; text-transform: capitalize; }
+  .bias.bullish { color: var(--green); } .bias.bearish { color: var(--red); } .bias.neutral { color: var(--amber); }
+  .score-track { position: relative; height: 8px; border-radius: 99px; background: linear-gradient(90deg, #7f1d1d, #1e2839 45%, #1e2839 55%, #14532d); margin: 10px 0 4px; }
+  .score-knob { position: absolute; top: -3px; width: 4px; height: 14px; border-radius: 2px; background: #fff; transform: translateX(-50%); transition: left .25s ease; }
+  .score-scale { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); font-family: var(--mono); }
+  .reasons { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 250px; overflow-y: auto; }
+  .reasons li { display: grid; grid-template-columns: 44px 1fr; gap: 8px; font-size: 12px; align-items: start; }
+  .pts { font-family: var(--mono); font-weight: 700; font-size: 11px; border-radius: 6px; padding: 1px 4px; text-align: center; }
+  .pts.pos { color: var(--green); background: #0b1f12; } .pts.neg { color: var(--red); background: #2a0f12; }
+  .ai-text { margin-top: 10px; padding: 10px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; font-size: 13px; color: #cbd5e1; white-space: pre-wrap; }
+  .ai-actions { display: flex; gap: 8px; margin-top: 10px; }
+
+  /* order book */
+  .book { font-family: var(--mono); font-size: 12px; }
+  .book-row { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; position: relative; padding: 1px 4px; border-radius: 4px; overflow: hidden; }
+  .book-row .bar { position: absolute; top: 0; bottom: 0; right: 0; opacity: .16; }
+  .book-row .bar.bid { background: var(--green); } .book-row .bar.ask { background: var(--red); }
+  .book-row span { position: relative; z-index: 1; }
+  .book-row .p { font-weight: 600; } .book-row.bid .p { color: var(--green); } .book-row.ask .p { color: var(--red); }
+  .book-row .s { text-align: right; color: #cbd5e1; }
+  .book-mid { display: flex; justify-content: space-between; align-items: center; margin: 6px 0; padding: 6px 8px; border-radius: 8px; background: var(--panel-2); font-family: var(--mono); font-size: 12px; }
+  .imb-track { height: 4px; border-radius: 99px; background: var(--panel-2); position: relative; overflow: hidden; margin-top: 8px; }
+  .imb-fill { position: absolute; top: 0; bottom: 0; left: 50%; background: var(--teal); border-radius: 99px; }
+
+  /* whales & alerts */
+  .whale-head { display: flex; justify-content: space-between; font-size: 12px; font-family: var(--mono); margin-bottom: 6px; }
+  .prints { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 190px; overflow-y: auto; font-family: var(--mono); font-size: 12px; }
+  .prints li { display: grid; grid-template-columns: 40px 1fr auto; gap: 8px; padding: 3px 6px; border-radius: 6px; background: var(--panel-2); }
+  .prints .side-buy { color: var(--green); } .prints .side-sell { color: var(--red); }
+  .alerts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 160px; overflow-y: auto; font-size: 12px; }
+  .alerts li { padding: 6px 8px; border-radius: 8px; background: var(--panel-2); border-left: 3px solid var(--amber); }
+  .alerts li.whale { border-left-color: var(--violet); } .alerts li.price { border-left-color: var(--green); }
+  .alert-form { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .alert-form input, .alert-form select, .cmd-input { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 7px 9px; font: inherit; min-width: 0; }
+  .alert-form input { flex: 1; font-family: var(--mono); }
+
+  /* voice dock */
+  .voice-dock { position: sticky; bottom: 0; z-index: 15; margin: 0 16px 14px; background: rgba(16,21,31,.96); border: 1px solid var(--border); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 8px; backdrop-filter: blur(8px); max-width: 1688px; margin-left: auto; margin-right: auto; }
+  .voice-row { display: flex; gap: 8px; align-items: center; }
+  .voice-row .cmd-input { flex: 1; }
+  .quick { display: flex; gap: 6px; flex-wrap: wrap; }
+  .quick button { border: 1px solid var(--border); background: transparent; color: var(--muted); font-size: 11px; padding: 3px 9px; border-radius: 999px; }
+  .quick button:hover { color: var(--text); background: var(--panel-2); }
+  .transcript { font-size: 12px; color: var(--muted); min-height: 0; }
+  .transcript b { color: var(--text); }
+
+  /* toasts */
+  .toasts { position: fixed; right: 14px; top: 64px; z-index: 50; display: flex; flex-direction: column; gap: 8px; max-width: 340px; }
+  .toast { background: var(--panel-2); border: 1px solid var(--border); border-left: 3px solid var(--amber); border-radius: 10px; padding: 9px 11px; font-size: 12px; animation: slidein .25s ease; }
+  .toast.whale { border-left-color: var(--violet); } .toast.price { border-left-color: var(--green); }
+  @keyframes slidein { from { transform: translateX(20px); opacity: 0; } }
+
+  @media (max-width: 1080px) {
+    main { grid-template-columns: 1fr; }
+    .chart-wrap { height: 360px; }
+  }
+  @media (max-width: 640px) {
+    header { padding: 8px 10px; gap: 8px; }
+    main { padding: 8px 10px 12px; gap: 8px; }
+    .grid-2 { grid-template-columns: 1fr; }
+    .chart-wrap { height: 320px; }
+    .voice-dock { margin: 0 8px 8px; }
+    .hide-sm { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="brand-dot"></span>Pulse</div>
+  <div class="tabs" id="symbolTabs"></div>
+  <div class="quote"><span class="price mono" id="lastPrice">—</span><span class="chg mono" id="changePct"></span></div>
+  <span class="badge demo" id="feedBadge">demo</span>
+  <div class="spacer"></div>
+  <button class="btn hide-sm" id="aiBtn">✦ AI summary</button>
+  <button class="btn" id="muteBtn" title="Toggle spoken replies">🔊 Voice</button>
+</header>
+
+<main>
+  <div class="col">
+    <section class="card">
+      <div class="chart-head">
+        <div class="tf-group" id="tfGroup"></div>
+        <div class="ind-group" id="indGroup">
+          <button class="chip ind active" data-ind="ema20">EMA 20</button>
+          <button class="chip ind active" data-ind="ema50">EMA 50</button>
+          <button class="chip ind" data-ind="bb">Bollinger</button>
+          <button class="chip ind active" data-ind="vwap">VWAP</button>
+        </div>
+        <div class="spacer"></div>
+        <span class="muted" id="candleInfo" style="font-size:11px;font-family:var(--mono)"></span>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="chart"></canvas>
+        <div class="chart-legend" id="chartLegend"></div>
+      </div>
+      <div class="stats" id="stats"></div>
+    </section>
+
+    <div class="grid-2">
+      <section class="card">
+        <h3>Order flow <span class="right muted" style="text-transform:none;letter-spacing:0;font-weight:500" id="flowMeta"></span></h3>
+        <div class="flow-wrap"><canvas id="flow"></canvas></div>
+      </section>
+      <section class="card">
+        <h3>Liquidity heatmap <span class="right muted" style="text-transform:none;letter-spacing:0;font-weight:500">bids teal · asks orange</span></h3>
+        <div class="heat-wrap"><canvas id="heat"></canvas></div>
+        <div class="wall-list" id="walls"></div>
+      </section>
+    </div>
+  </div>
+
+  <div class="col">
+    <section class="card">
+      <h3>AI bias engine <span class="right muted" id="aiSource" style="text-transform:none;letter-spacing:0;font-weight:500"></span></h3>
+      <div class="bias-row"><span class="bias" id="bias">—</span><span class="muted mono" id="scoreText"></span></div>
+      <div class="score-track"><div class="score-knob" id="scoreKnob" style="left:50%"></div></div>
+      <div class="score-scale"><span>-100 bearish</span><span>0</span><span>bullish +100</span></div>
+      <ul class="reasons" id="reasons"></ul>
+      <div class="ai-actions">
+        <button class="btn primary" id="aiBtn2" style="flex:1;justify-content:center">✦ Full AI summary</button>
+      </div>
+      <div class="ai-text" id="aiText" style="display:none"></div>
+    </section>
+
+    <section class="card">
+      <h3>Order book <span class="right muted" id="bookMeta" style="text-transform:none;letter-spacing:0;font-weight:500"></span></h3>
+      <div class="book" id="book"></div>
+      <div class="imb-track"><div class="imb-fill" id="imbFill"></div></div>
+    </section>
+
+    <section class="card">
+      <h3>Whale flow <span class="right muted" id="whaleMeta" style="text-transform:none;letter-spacing:0;font-weight:500"></span></h3>
+      <div class="whale-head"><span class="muted">Large prints on the tape</span><span id="whaleNet" class="mono">—</span></div>
+      <ul class="prints" id="prints"></ul>
+    </section>
+
+    <section class="card">
+      <h3>Alerts</h3>
+      <div class="alert-form">
+        <input id="alertPrice" type="number" step="any" placeholder="Price" />
+        <select id="alertDir"><option value="auto">Auto</option><option value="above">Above</option><option value="below">Below</option></select>
+        <button class="btn" id="alertAdd">Set</button>
+      </div>
+      <ul class="alerts" id="alerts" style="margin-top:8px"></ul>
+    </section>
+  </div>
+</main>
+
+<div class="voice-dock">
+  <div class="voice-row">
+    <button class="btn primary" id="micBtn" title="Speak a command">🎙 Hold a thought, tap to talk</button>
+    <input class="cmd-input" id="cmdInput" placeholder='Type a command, e.g. "show gold", "what is the bias", "set alert at 65000 above"' />
+    <button class="btn" id="cmdSend">Send</button>
+  </div>
+  <div class="quick" id="quick"></div>
+  <div class="transcript" id="transcript">Voice and text commands control the chart, alerts and AI read-outs.</div>
+</div>
+<div class="toasts" id="toasts"></div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const RES_MS = { "1m": 60000, "3m": 180000, "5m": 300000, "15m": 900000, "30m": 1800000, "1h": 3600000, "2h": 7200000, "4h": 14400000, "1d": 86400000 };
+  const state = {
+    symbol: "BTCUSD", resolution: "5m", view: null, price: 0, decimals: 2,
+    indicators: { ema20: true, ema50: true, bb: false, vwap: true },
+    muted: false, ws: null, connected: false, symbols: [], resolutions: [],
+    aiText: "", mouse: null, hoverCandle: null,
+  };
+
+  /* ---------------- utils ---------------- */
+  const fmt = (v, d = state.decimals) => (v === null || v === undefined || Number.isNaN(v)) ? "—" : Number(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const fmtUsd = (v) => (v >= 0 ? "+$" : "-$") + Math.abs(Math.round(v)).toLocaleString("en-US");
+  const timeStr = (ms) => new Date(ms).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  function toast(title, message, kind = "") {
+    const el = document.createElement("div");
+    el.className = "toast " + kind;
+    el.innerHTML = `<b></b><div class="muted"></div>`;
+    el.querySelector("b").textContent = title;
+    el.querySelector("div").textContent = message || "";
+    $("toasts").appendChild(el);
+    while ($("toasts").children.length > 4) $("toasts").firstChild.remove();
+    setTimeout(() => el.remove(), 7000);
+  }
+  let lastWhaleVoice = 0;
+
+  function say(text) {
+    if (state.muted || !text || !("speechSynthesis" in window)) return;
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; u.pitch = 1; speechSynthesis.speak(u); } catch (e) {}
+  }
+
+  function transcript(html) { $("transcript").innerHTML = html; }
+
+  /* ---------------- canvas helper ---------------- */
+  function setupCanvas(canvas) {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(10, Math.floor(rect.width)), h = Math.max(10, Math.floor(rect.height));
+    if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+      canvas.width = Math.floor(w * dpr); canvas.height = Math.floor(h * dpr);
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  /* ---------------- static chrome ---------------- */
+  function buildTabs() {
+    $("symbolTabs").innerHTML = "";
+    state.symbols.forEach((s) => {
+      const b = document.createElement("button");
+      b.className = "tab" + (s === state.symbol ? " active" : "");
+      b.textContent = s === "BTCUSD" ? "BTC / USD" : s === "XAUUSD" ? "GOLD / USD" : s;
+      b.onclick = () => switchSymbol(s);
+      $("symbolTabs").appendChild(b);
+    });
+    $("tfGroup").innerHTML = "";
+    state.resolutions.forEach((r) => {
+      const b = document.createElement("button");
+      b.className = "chip" + (r === state.resolution ? " active" : "");
+      b.textContent = r;
+      b.onclick = () => switchResolution(r);
+      $("tfGroup").appendChild(b);
+    });
+  }
+
+  function refreshChrome() {
+    document.querySelectorAll("#symbolTabs .tab").forEach((b, i) => b.classList.toggle("active", state.symbols[i] === state.symbol));
+    document.querySelectorAll("#tfGroup .chip").forEach((b, i) => b.classList.toggle("active", state.resolutions[i] === state.resolution));
+  }
+
+  function subscribe() {
+    if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify({ type: "subscribe", symbol: state.symbol, resolution: state.resolution }));
+    refreshChrome();
+    state.aiText = ""; $("aiText").style.display = "none";
+  }
+  function switchSymbol(symbol) { if (!symbol || symbol === state.symbol) return; state.symbol = symbol; state.view = null; subscribe(); }
+  function switchResolution(res) { if (!res || res === state.resolution) return; state.resolution = res; state.view = null; subscribe(); }
+
+  /* ---------------- websocket ---------------- */
+  function connect() {
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    const ws = new WebSocket(`${proto}://${location.host}/ws`);
+    state.ws = ws;
+    ws.onopen = () => { state.connected = true; ws.send(JSON.stringify({ type: "subscribe", symbol: state.symbol, resolution: state.resolution })); };
+    ws.onclose = () => { state.connected = false; setTimeout(connect, 1500); };
+    ws.onerror = () => { try { ws.close(); } catch (e) {} };
+    ws.onmessage = (evt) => {
+      let msg; try { msg = JSON.parse(evt.data); } catch (e) { return; }
+      handleMessage(msg);
+    };
+  }
+
+  function handleMessage(msg) {
+    switch (msg.type) {
+      case "hello": {
+        state.symbols = msg.symbols || []; state.resolutions = msg.resolutions || [];
+        buildTabs();
+        if (msg.feed_notes && Object.keys(msg.feed_notes).length) {
+          Object.values(msg.feed_notes).forEach((n) => toast("Feed note", n));
+        }
+        break;
+      }
+      case "view": {
+        if (msg.symbol !== state.symbol || msg.resolution !== state.resolution) return;
+        state.view = msg;
+        state.decimals = msg.price_decimals ?? 2;
+        state.price = msg.ticker?.price ?? state.price;
+        renderAll();
+        break;
+      }
+      case "tick": {
+        if (msg.symbol !== state.symbol || !state.view) return;
+        state.price = msg.price;
+        applyTick(msg);
+        updateQuote();
+        break;
+      }
+      case "alert": {
+        const now = Date.now();
+        const quietWhale = msg.kind === "whale" && now - lastWhaleVoice < 10000;
+        if (!quietWhale) {
+          toast(msg.title, msg.message, msg.kind);
+          say(msg.speak || `${msg.title}. ${msg.message}`);
+          if (msg.kind === "whale") lastWhaleVoice = now;
+        }
+        addAlertToList(msg);
+        if (state.view && msg.symbol === state.symbol) renderAlerts(state.view.alerts || []);
+        break;
+      }
+      case "command_result": {
+        handleCommandResult(msg);
+        break;
+      }
+      case "ai_summary": {
+        state.aiText = msg.text || "";
+        $("aiText").style.display = "block";
+        $("aiText").textContent = state.aiText;
+        $("aiSource").textContent = msg.source === "llm" ? "LLM" : "template";
+        say(msg.text);
+        transcript(`<b>AI (${msg.source}):</b> ${escapeHtml(msg.text || "")}`);
+        break;
+      }
+    }
+  }
+
+  function applyTick(tick) {
+    const resMs = RES_MS[state.resolution] || 60000;
+    const candles = state.view.candles || [];
+    if (!candles.length) return;
+    const bucket = Math.floor(tick.time / resMs) * resMs;
+    const last = candles[candles.length - 1];
+    if (bucket > last.time) {
+      candles.push({ time: bucket, open: tick.price, high: tick.price, low: tick.price, close: tick.price, volume: 0 });
+    } else if (bucket === last.time) {
+      last.close = tick.price; last.high = Math.max(last.high, tick.price); last.low = Math.min(last.low, tick.price);
+    } else {
+      last.close = tick.price;
+    }
+    state.view.ticker.price = tick.price; state.view.ticker.bid = tick.bid; state.view.ticker.ask = tick.ask;
+    drawChart();
+  }
+
+  /* ---------------- commands ---------------- */
+  function sendCommand(text) {
+    text = (text || "").trim();
+    if (!text) return;
+    if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify({ type: "command", text }));
+    else toast("Offline", "The server is not connected yet.");
+    transcript(`<b>You:</b> ${escapeHtml(text)}`);
+    $("cmdInput").value = "";
+  }
+
+  function handleCommandResult(msg) {
+    const action = msg.action || {};
+    if (action.symbol && action.symbol !== state.symbol) { state.symbol = action.symbol; state.view = null; subscribe(); }
+    if (action.resolution && action.resolution !== state.resolution) { state.resolution = action.resolution; state.view = null; subscribe(); }
+    if (action.alert) { toast("Alert set", `${action.alert.symbol} ${action.alert.direction} ${action.alert.price}`, "price"); }
+    say(msg.speak);
+    const text = msg.text && msg.text !== msg.speak ? `${escapeHtml(msg.text)}` : `<b>Pulse:</b> ${escapeHtml(msg.speak || "")}`;
+    transcript(msg.text ? text : `<b>Pulse:</b> ${escapeHtml(msg.speak || "")}`);
+    if (msg.text) { state.aiText = msg.text; $("aiText").style.display = "block"; $("aiText").textContent = msg.text; $("aiSource").textContent = (msg.source || "template").toUpperCase(); }
+  }
+
+  /* ---------------- rendering ---------------- */
+  function renderAll() {
+    const v = state.view; if (!v) return;
+    state.decimals = v.price_decimals ?? 2;
+    updateQuote();
+    renderHeaderBadge();
+    renderStats(v);
+    drawChart();
+    drawFlow(v);
+    drawHeatmap(v);
+    renderWalls(v);
+    renderBook(v);
+    renderWhales(v);
+    renderSignal(v);
+    renderAlerts(v.alerts || []);
+    renderRules(v.alert_rules || []);
+  }
+
+  function updateQuote() {
+    const v = state.view;
+    $("lastPrice").textContent = fmt(state.price);
+    const pct = v?.ticker?.change_pct ?? 0;
+    const el = $("changePct");
+    el.textContent = `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%`;
+    el.className = "chg mono " + (pct >= 0 ? "up" : "down");
+    if (v?.ticker) {
+      const bid = v.ticker.bid, ask = v.ticker.ask;
+      if (bid && ask) $("candleInfo").textContent = `bid ${fmt(bid)} · ask ${fmt(ask)} · spread ${fmt(ask - bid)}`;
+    }
+  }
+
+  function renderHeaderBadge() {
+    const feed = state.view?.feed || "demo";
+    const badge = $("feedBadge");
+    badge.textContent = feed === "demo" ? "demo data" : feed + " live";
+    badge.className = "badge " + (feed === "demo" ? "demo" : "live");
+    badge.title = state.view?.feed_note || (feed === "demo" ? "Simulated market data for testing. Not real prices." : "Live data from " + feed);
+  }
+
+  function renderStats(v) {
+    const ind = v.indicators?.latest || {};
+    const items = [
+      ["RSI 14", ind.rsi != null ? ind.rsi.toFixed(1) : "—"],
+      ["MACD hist", ind.macd_hist != null ? ind.macd_hist.toFixed(2) : "—"],
+      ["ATR 14", ind.atr != null ? fmt(ind.atr) : "—"],
+      ["Stoch %K", ind.stoch_k != null ? ind.stoch_k.toFixed(1) : "—"],
+      ["EMA 20", ind.ema20 != null ? fmt(ind.ema20) : "—"],
+      ["EMA 50", ind.ema50 != null ? fmt(ind.ema50) : "—"],
+      ["VWAP", ind.vwap != null ? fmt(ind.vwap) : "—"],
+      ["Spread", v.ticker?.spread != null ? fmt(v.ticker.spread) : "—"],
+      ["Buy ratio", v.flow ? (v.flow.buy_ratio * 100).toFixed(0) + "%" : "—"],
+      ["Imbalance", v.order_book ? (v.order_book.imbalance >= 0 ? "+" : "") + v.order_book.imbalance.toFixed(2) : "—"],
+    ];
+    $("stats").innerHTML = items.map(([k, val]) => `<span>${k}<b>${val}</b></span>`).join("");
+  }
+
+  /* ---------------- chart ---------------- */
+  function drawChart() {
+    const canvas = $("chart"); const { ctx, w, h } = setupCanvas(canvas);
+    ctx.clearRect(0, 0, w, h);
+    const v = state.view;
+    if (!v || !v.candles || !v.candles.length) {
+      ctx.fillStyle = "#8b98ad"; ctx.font = "13px system-ui"; ctx.fillText("Waiting for market data…", 16, 30); return;
+    }
+    const candles = v.candles.slice();
+    const ind = v.indicators?.series || {};
+    const padR = 64, padL = 6, padT = 22, padB = 4;
+    const volH = Math.round(h * 0.16), priceH = h - padT - padB - volH - 6;
+    const plotW = w - padL - padR;
+    const slot = plotW / candles.length;
+    const cw = Math.max(1.5, Math.min(11, slot * 0.68));
+
+    // map series offset: view candles are the last N of the computed series
+    const seriesLen = (ind.ema20 || []).length || candles.length;
+    const offset = Math.max(0, seriesLen - candles.length);
+
+    // price range
+    let lo = Infinity, hi = -Infinity;
+    candles.forEach((c) => { lo = Math.min(lo, c.low); hi = Math.max(hi, c.high); });
+    const addRange = (arr) => arr && arr.forEach((val, i) => { if (val != null && i >= offset) { lo = Math.min(lo, val); hi = Math.max(hi, val); } });
+    if (state.indicators.bb) { addRange(ind.bb_upper); addRange(ind.bb_lower); }
+    state.indicators.ema20 && addRange(ind.ema20);
+    state.indicators.ema50 && addRange(ind.ema50);
+    state.indicators.vwap && addRange(ind.vwap);
+    const span = (hi - lo) || (hi * 0.001) || 1;
+    lo -= span * 0.06; hi += span * 0.06;
+    const x = (i) => padL + slot * i + slot / 2;
+    const y = (p) => padT + (hi - p) / (hi - lo) * priceH;
+
+    // grid + price labels
+    ctx.font = "11px " + "ui-monospace, monospace";
+    ctx.textBaseline = "middle";
+    for (let i = 0; i <= 4; i++) {
+      const price = hi - (hi - lo) * i / 4;
+      const yy = y(price);
+      ctx.strokeStyle = "rgba(30,40,57,.7)"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(w - padR, yy); ctx.stroke();
+      ctx.fillStyle = "#8b98ad"; ctx.textAlign = "left"; ctx.fillText(fmt(price), w - padR + 6, yy);
+    }
+
+    // volume
+    const maxVol = Math.max(...candles.map((c) => c.volume || 0), 1e-9);
+    const volTop = padT + priceH + 6;
+    candles.forEach((c, i) => {
+      const vh = ((c.volume || 0) / maxVol) * volH;
+      ctx.fillStyle = c.close >= c.open ? "rgba(34,197,94,.28)" : "rgba(239,68,68,.28)";
+      ctx.fillRect(x(i) - cw / 2, volTop + volH - vh, cw, vh);
+    });
+
+    // bollinger band
+    if (state.indicators.bb) {
+      const drawBand = (arr, color) => {
+        ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.beginPath(); let started = false;
+        candles.forEach((c, i) => { const val = arr?.[offset + i]; if (val == null) return; const px = x(i), py = y(val); if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py); });
+        ctx.stroke(); ctx.setLineDash([]);
+      };
+      drawBand(ind.bb_upper, "rgba(148,163,184,.8)"); drawBand(ind.bb_lower, "rgba(148,163,184,.8)");
+    }
+
+    // candles
+    candles.forEach((c, i) => {
+      const up = c.close >= c.open;
+      const color = up ? "#22c55e" : "#ef4444";
+      const cx = x(i);
+      ctx.strokeStyle = color; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(cx, y(c.high)); ctx.lineTo(cx, y(c.low)); ctx.stroke();
+      const yo = y(c.open), yc = y(c.close);
+      const top = Math.min(yo, yc), bh = Math.max(1, Math.abs(yc - yo));
+      ctx.fillStyle = color; ctx.fillRect(cx - cw / 2, top, cw, bh);
+    });
+
+    // overlays
+    const drawLine = (arr, color, width = 1.5) => {
+      if (!arr) return;
+      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath(); let started = false;
+      candles.forEach((c, i) => { const val = arr[offset + i]; if (val == null) return; const px = x(i), py = y(val); if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py); });
+      ctx.stroke();
+    };
+    if (state.indicators.ema20) drawLine(ind.ema20, "#38bdf8");
+    if (state.indicators.ema50) drawLine(ind.ema50, "#f59e0b");
+    if (state.indicators.vwap) drawLine(ind.vwap, "#c084fc", 1.3);
+
+    // last price line
+    const last = candles[candles.length - 1];
+    const ly = y(last.close);
+    ctx.strokeStyle = "rgba(45,212,191,.55)"; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(padL, ly); ctx.lineTo(w - padR, ly); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "#0d3b36"; ctx.fillRect(w - padR + 2, ly - 9, padR - 4, 18);
+    ctx.fillStyle = "#9cf3e8"; ctx.textAlign = "left"; ctx.fillText(fmt(last.close), w - padR + 6, ly);
+
+    // crosshair + hover info
+    if (state.mouse) {
+      const idx = clamp(Math.floor((state.mouse.x - padL) / slot), 0, candles.length - 1);
+      const c = candles[idx];
+      const cx = x(idx);
+      ctx.strokeStyle = "rgba(139,152,173,.5)"; ctx.setLineDash([3, 3]); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, volTop + volH); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(padL, state.mouse.y); ctx.lineTo(w - padR, state.mouse.y); ctx.stroke(); ctx.setLineDash([]);
+      state.hoverCandle = c;
+      $("candleInfo").textContent = `${new Date(c.time).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })}  O ${fmt(c.open)}  H ${fmt(c.high)}  L ${fmt(c.low)}  C ${fmt(c.close)}`;
+    } else {
+      state.hoverCandle = null;
+    }
+
+    // legend
+    const items = [];
+    if (state.indicators.ema20 && ind.ema20?.[offset + candles.length - 1] != null) items.push(`<b style="color:#38bdf8">EMA20</b> ${fmt(ind.ema20[offset + candles.length - 1])}`);
+    if (state.indicators.ema50 && ind.ema50?.[offset + candles.length - 1] != null) items.push(`<b style="color:#f59e0b">EMA50</b> ${fmt(ind.ema50[offset + candles.length - 1])}`);
+    if (state.indicators.vwap && ind.vwap?.[offset + candles.length - 1] != null) items.push(`<b style="color:#c084fc">VWAP</b> ${fmt(ind.vwap[offset + candles.length - 1])}`);
+    if (state.indicators.bb && ind.bb_upper?.[offset + candles.length - 1] != null) items.push(`<b style="color:#cbd5e1">BB</b> ${fmt(ind.bb_lower[offset + candles.length - 1])} – ${fmt(ind.bb_upper[offset + candles.length - 1])}`);
+    $("chartLegend").innerHTML = items.join(" ");
+  }
+
+  /* ---------------- flow ---------------- */
+  function drawFlow(v) {
+    const canvas = $("flow"); const { ctx, w, h } = setupCanvas(canvas);
+    ctx.clearRect(0, 0, w, h);
+    const buckets = (v.flow?.delta_series || []).slice(-70);
+    const cum = (v.flow?.cum_delta_series || []).slice(-70);
+    $("flowMeta").textContent = `delta ${v.flow?.delta >= 0 ? "+" : ""}${(v.flow?.delta ?? 0).toFixed(2)} · cum ${(v.flow?.cumulative_delta ?? 0) >= 0 ? "+" : ""}${(v.flow?.cumulative_delta ?? 0).toFixed(2)}`;
+    if (!buckets.length) { ctx.fillStyle = "#8b98ad"; ctx.font = "12px system-ui"; ctx.fillText("No trades yet", 12, 24); return; }
+    const padT = 14, padB = 18, padL = 4, padR = 46, mid = padT + (h - padT - padB) / 2;
+    const slot = (w - padL - padR) / buckets.length;
+    const bw = Math.max(1.5, slot * 0.62);
+    const maxAbs = Math.max(...buckets.map((b) => Math.abs(b.delta)), 1e-9);
+    // zero line
+    ctx.strokeStyle = "rgba(30,40,57,1)"; ctx.beginPath(); ctx.moveTo(padL, mid); ctx.lineTo(w - padR, mid); ctx.stroke();
+    buckets.forEach((b, i) => {
+      const cx = padL + slot * i + slot / 2;
+      const bh = (Math.abs(b.delta) / maxAbs) * ((h - padT - padB) / 2 - 2);
+      ctx.fillStyle = b.delta >= 0 ? "rgba(34,197,94,.85)" : "rgba(239,68,68,.85)";
+      ctx.fillRect(cx - bw / 2, b.delta >= 0 ? mid - bh : mid, bw, Math.max(1, bh));
+    });
+    // cumulative delta line on its own scale
+    const vals = cum.map((c) => c.value);
+    let lo = Math.min(...vals, 0), hi = Math.max(...vals, 0); if (hi === lo) { hi += 1; lo -= 1; }
+    ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.6; ctx.beginPath();
+    cum.forEach((c, i) => { const cx = padL + slot * i + slot / 2; const cy = padT + (hi - c.value) / (hi - lo) * (h - padT - padB); i === 0 ? ctx.moveTo(cx, cy) : ctx.lineTo(cx, cy); });
+    ctx.stroke();
+    // labels
+    ctx.font = "10px ui-monospace, monospace"; ctx.fillStyle = "#8b98ad"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    const lastCum = vals[vals.length - 1] ?? 0;
+    ctx.fillText(`cum ${lastCum >= 0 ? "+" : ""}${lastCum.toFixed(2)}`, w - padR + 6, padT + (hi - lastCum) / (hi - lo) * (h - padT - padB));
+    // x labels first/mid/last
+    const labelIdx = [0, Math.floor(buckets.length / 2), buckets.length - 1];
+    labelIdx.forEach((i, k) => { ctx.fillStyle = "#6b7a90"; ctx.textAlign = k === 0 ? "left" : k === 2 ? "right" : "center"; ctx.fillText(timeStr(buckets[i].time), padL + slot * i + slot / 2, h - 6); });
+  }
+
+  /* ---------------- heatmap ---------------- */
+  function drawHeatmap(v) {
+    const canvas = $("heat"); const { ctx, w, h } = setupCanvas(canvas);
+    ctx.clearRect(0, 0, w, h);
+    const hm = v.heatmap || {};
+    const rows = hm.rows || [], cols = hm.times?.length || 0;
+    if (!rows.length || !cols) { ctx.fillStyle = "#8b98ad"; ctx.font = "12px system-ui"; ctx.fillText("Collecting order book snapshots…", 12, 24); return; }
+    const padL = 4, padR = 62, padT = 6, padB = 16;
+    const gw = w - padL - padR, gh = h - padT - padB;
+    const cw = gw / cols, ch = gh / rows.length;
+    const max = Math.max(hm.max || 1e-9, 1e-9);
+    // rows come sorted by price ascending; show highest price at top
+    const ordered = rows.slice().sort((a, b) => b.price - a.price);
+    ordered.forEach((row, r) => {
+      for (let c = 0; c < cols; c++) {
+        const bid = row.bids[c] || 0, ask = row.asks[c] || 0;
+        const x0 = padL + c * cw, y0 = padT + r * ch;
+        if (bid > 0) {
+          const a = Math.pow(bid / max, 0.45);
+          ctx.fillStyle = `rgba(45,212,191,${0.06 + a * 0.9})`;
+          ctx.fillRect(x0, y0, Math.ceil(cw), Math.ceil(ch));
+        }
+        if (ask > 0) {
+          const a = Math.pow(ask / max, 0.45);
+          ctx.fillStyle = `rgba(251,146,60,${0.06 + a * 0.9})`;
+          ctx.fillRect(x0, y0, Math.ceil(cw), Math.ceil(ch));
+        }
+      }
+    });
+    // price labels
+    ctx.font = "10px ui-monospace, monospace"; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+    const step = Math.max(1, Math.ceil(ordered.length / 7));
+    ordered.forEach((row, r) => {
+      if (r % step !== 0) return;
+      ctx.fillStyle = row.price <= state.price ? "#5eead4" : "#fdba74";
+      ctx.fillText(fmt(row.price), w - padR + 6, padT + r * ch + ch / 2);
+    });
+    // current price marker
+    const prices = ordered.map((r) => r.price);
+    const hiP = Math.max(...prices), loP = Math.min(...prices);
+    if (hiP > loP) {
+      const yy = padT + (hiP - state.price) / (hiP - loP) * (gh - ch) + ch / 2;
+      if (yy >= padT && yy <= padT + gh) {
+        ctx.strokeStyle = "rgba(230,237,247,.65)"; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(w - padR, yy); ctx.stroke(); ctx.setLineDash([]);
+      }
+    }
+    // time labels
+    ctx.fillStyle = "#6b7a90"; ctx.textBaseline = "alphabetic";
+    ctx.textAlign = "left"; ctx.fillText(timeStr(hm.times[0]), padL, h - 3);
+    ctx.textAlign = "right"; ctx.fillText(timeStr(hm.times[cols - 1]), w - padR, h - 3);
+  }
+
+  function renderWalls(v) {
+    const walls = v.heatmap?.walls || [];
+    $("walls").innerHTML = walls.slice(0, 6).map((w) =>
+      `<span class="pill ${w.side}">${w.side === "bid" ? "BID" : "ASK"} ${fmt(w.price)} · ${w.size.toFixed(2)} (${w.strength.toFixed(1)}×)</span>`
+    ).join("") || `<span class="muted" style="font-size:12px">No large resting walls near price.</span>`;
+  }
+
+  /* ---------------- order book ---------------- */
+  function renderBook(v) {
+    const book = v.order_book || { bids: [], asks: [] };
+    const bids = (book.bids || []).slice(0, 10), asks = (book.asks || []).slice(0, 10);
+    const maxSize = Math.max(...bids.map((b) => b[1]), ...asks.map((a) => a[1]), 1e-9);
+    const spread = v.ticker?.spread;
+    $("bookMeta").textContent = spread != null ? `spread ${fmt(spread)} · imb ${(book.imbalance >= 0 ? "+" : "") + (book.imbalance ?? 0).toFixed(2)}` : "";
+    let html = "";
+    asks.slice().reverse().forEach(([p, s]) => {
+      html += `<div class="book-row ask"><span class="bar ask" style="width:${(s / maxSize) * 100}%"></span><span class="p">${fmt(p)}</span><span class="s">${s.toFixed(3)}</span></div>`;
+    });
+    html += `<div class="book-mid"><span class="muted">mid</span><span>${fmt((state.price))}</span></div>`;
+    bids.forEach(([p, s]) => {
+      html += `<div class="book-row bid"><span class="bar bid" style="width:${(s / maxSize) * 100}%"></span><span class="p">${fmt(p)}</span><span class="s">${s.toFixed(3)}</span></div>`;
+    });
+    $("book").innerHTML = html || `<div class="muted">Waiting for order book…</div>`;
+    const imb = clamp(book.imbalance ?? 0, -1, 1);
+    const fill = $("imbFill");
+    fill.style.background = imb >= 0 ? "var(--teal)" : "var(--red)";
+    fill.style.left = imb >= 0 ? "50%" : `${50 + imb * 50}%`;
+    fill.style.width = `${Math.abs(imb) * 50}%`;
+  }
+
+  /* ---------------- whales ---------------- */
+  function renderWhales(v) {
+    const wh = v.whales || { prints: [], count: 0 };
+    $("whaleMeta").textContent = `${wh.count || 0} prints · above $${Math.round(wh.threshold_notional || 0).toLocaleString()}`;
+    const net = wh.net_notional || 0;
+    const netEl = $("whaleNet");
+    netEl.textContent = `net ${fmtUsd(net)}`;
+    netEl.className = "mono " + (net > 0 ? "up" : net < 0 ? "down" : "muted");
+    const prints = wh.prints || [];
+    $("prints").innerHTML = prints.slice(0, 14).map((p) =>
+      `<li><span class="${p.side === "buy" ? "side-buy" : "side-sell"}">${p.side.toUpperCase()}</span><span>${fmt(p.price)} · ${p.size.toFixed(3)}</span><span class="${p.side === "buy" ? "up" : "down"}">${fmtUsd(p.notional).replace("+", "")}</span></li>`
+    ).join("") || `<li class="muted" style="background:transparent">No whale-size prints yet. Threshold: $${Math.round(wh.threshold_notional || 0).toLocaleString()}.</li>`;
+  }
+
+  /* ---------------- signal ---------------- */
+  function renderSignal(v) {
+    const s = v.signal || {};
+    const bias = $("bias");
+    bias.textContent = s.bias || "—"; bias.className = "bias " + (s.bias || "neutral");
+    $("scoreText").textContent = `score ${s.score >= 0 ? "+" : ""}${(s.score ?? 0).toFixed(0)} · confidence ${(s.confidence ?? 0).toFixed(0)}%`;
+    $("scoreKnob").style.left = `${50 + clamp(s.score ?? 0, -100, 100) / 2}%`;
+    const reasons = s.reasons || [];
+    $("reasons").innerHTML = reasons.map((r) => {
+      const pos = r.points > 0;
+      return `<li><span class="pts ${pos ? "pos" : "neg"}">${pos ? "+" : ""}${r.points.toFixed(0)}</span><span>${escapeHtml(r.note)}</span></li>`;
+    }).join("") || `<li class="muted" style="grid-template-columns:1fr">Waiting for enough candles for the engine.</li>`;
+    if (state.aiText) { $("aiText").textContent = state.aiText; $("aiText").style.display = "block"; }
+  }
+
+  function addAlertToList(a) {
+    const list = $("alerts");
+    const li = document.createElement("li");
+    li.className = a.kind || "";
+    li.innerHTML = `<b></b> <span class="muted mono" style="font-size:11px"></span><div class="muted"></div>`;
+    li.querySelector("b").textContent = a.title || "Alert";
+    li.querySelector("span").textContent = a.time ? timeStr(a.time) : "";
+    li.querySelector("div").textContent = a.message || "";
+    list.prepend(li);
+    while (list.children.length > 30) list.lastChild.remove();
+  }
+
+  function renderAlerts(alerts) {
+    const list = $("alerts");
+    list.innerHTML = "";
+    (alerts || []).slice().reverse().forEach(addAlertToList);
+  }
+
+  function renderRules(rules) {
+    if (!rules || !rules.length) return;
+    const list = $("alerts");
+    rules.forEach((r) => {
+      const li = document.createElement("li");
+      li.style.borderLeftColor = "#38bdf8";
+      li.innerHTML = `<b>Active alert</b> <span class="muted mono" style="font-size:11px">${escapeHtml(r.symbol)} ${r.direction} ${r.price}</span>`;
+      list.prepend(li);
+    });
+  }
+
+  function escapeHtml(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+  /* ---------------- voice ---------------- */
+  let recognition = null, listening = false;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  function toggleMic() {
+    const btn = $("micBtn");
+    if (listening && recognition) { try { recognition.stop(); } catch (e) {} return; }
+    if (!SR) { toast("Voice input", "This browser has no speech recognition. Use the text box below."); $("cmdInput").focus(); return; }
+    recognition = new SR();
+    recognition.lang = "en-US"; recognition.interimResults = false; recognition.maxAlternatives = 1; recognition.continuous = false;
+    recognition.onstart = () => { listening = true; btn.classList.add("live"); btn.textContent = "● Listening… tap to stop"; };
+    recognition.onresult = (e) => { const text = e.results[0][0].transcript; sendCommand(text); };
+    recognition.onerror = (e) => { if (e.error === "not-allowed" || e.error === "service-not-allowed") toast("Microphone blocked", "Allow microphone access in the browser, or use the text box."); };
+    recognition.onend = () => { listening = false; btn.classList.remove("live"); btn.textContent = "🎙 Hold a thought, tap to talk"; };
+    try { recognition.start(); } catch (e) { toast("Voice input", "Could not start the microphone."); }
+  }
+
+  /* ---------------- events ---------------- */
+  $("cmdSend").onclick = () => sendCommand($("cmdInput").value);
+  $("cmdInput").addEventListener("keydown", (e) => { if (e.key === "Enter") sendCommand($("cmdInput").value); });
+  $("micBtn").onclick = toggleMic;
+  $("muteBtn").onclick = () => {
+    state.muted = !state.muted;
+    if (state.muted && "speechSynthesis" in window) speechSynthesis.cancel();
+    const b = $("muteBtn"); b.textContent = state.muted ? "🔇 Voice off" : "🔊 Voice on";
+    b.className = "btn" + (state.muted ? "" : " primary");
+  };
+  $("muteBtn").className = "btn primary";
+  const askAI = () => { if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify({ type: "ai_summary" })); };
+  $("aiBtn").onclick = askAI; $("aiBtn2").onclick = askAI;
+  $("alertAdd").onclick = async () => {
+    const price = parseFloat($("alertPrice").value);
+    if (!price || price <= 0) { toast("Alert", "Enter a price first."); return; }
+    try {
+      const res = await fetch("/api/alerts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbol: state.symbol, price, direction: $("alertDir").value }) });
+      if (!res.ok) throw new Error((await res.json()).detail || "failed");
+      const rule = await res.json();
+      toast("Alert set", `${rule.symbol} ${rule.direction} ${rule.price}`, "price");
+      $("alertPrice").value = "";
+    } catch (e) { toast("Alert failed", String(e.message || e)); }
+  };
+
+  document.querySelectorAll("#indGroup .chip").forEach((btn) => {
+    btn.onclick = () => { const key = btn.dataset.ind; state.indicators[key] = !state.indicators[key]; btn.classList.toggle("active", state.indicators[key]); drawChart(); };
+  });
+
+  const chartCanvas = $("chart");
+  chartCanvas.addEventListener("mousemove", (e) => { const r = chartCanvas.getBoundingClientRect(); state.mouse = { x: e.clientX - r.left, y: e.clientY - r.top }; drawChart(); });
+  chartCanvas.addEventListener("mouseleave", () => { state.mouse = null; drawChart(); });
+  chartCanvas.addEventListener("touchstart", (e) => { const t = e.touches[0]; const r = chartCanvas.getBoundingClientRect(); state.mouse = { x: t.clientX - r.left, y: t.clientY - r.top }; drawChart(); }, { passive: true });
+  chartCanvas.addEventListener("touchmove", (e) => { const t = e.touches[0]; const r = chartCanvas.getBoundingClientRect(); state.mouse = { x: t.clientX - r.left, y: t.clientY - r.top }; drawChart(); }, { passive: true });
+  chartCanvas.addEventListener("touchend", () => { state.mouse = null; drawChart(); });
+
+  let resizeTimer = null;
+  window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (state.view) { drawChart(); drawFlow(state.view); drawHeatmap(state.view); } }, 120); });
+
+  const QUICK = ["What is the bias?", "Analyze bitcoin", "Analyze gold", "Read whales", "Read the heatmap", "Show gold 15 minutes", "Set alert at 65000 above", "Help"];
+  $("quick").innerHTML = QUICK.map((q) => `<button data-q="${q}">${q}</button>`).join("");
+  document.querySelectorAll("#quick button").forEach((b) => { b.onclick = () => sendCommand(b.dataset.q); });
+
+  /* ---------------- boot ---------------- */
+  async function boot() {
+    try {
+      const meta = await (await fetch("/api/meta")).json();
+      state.symbols = (meta.symbols || []).map((s) => s.symbol);
+      state.resolutions = meta.resolutions || ["1m", "5m", "15m", "1h", "4h"];
+      if (!state.symbols.includes(state.symbol)) state.symbol = state.symbols[0] || "BTCUSD";
+      if (!state.resolutions.includes(state.resolution)) state.resolution = state.resolutions[0];
+      buildTabs();
+    } catch (e) {
+      state.symbols = ["BTCUSD", "XAUUSD"]; state.resolutions = ["1m", "5m", "15m", "1h", "4h"]; buildTabs();
+    }
+    connect();
+    // fallback refresh when the socket is quiet
+    setInterval(() => { if (state.connected && state.view && !state.view.server_time) return; }, 5000);
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
